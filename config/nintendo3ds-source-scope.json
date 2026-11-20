@@ -93,6 +93,23 @@
     "distributionGate": "NORMAL_RELEASE_AND_QUALITY_PLAN_PENDING",
     "binaryCommitted": false
   },
+  "vulkanDisplayRecoveryCore": {
+    "debugPathsNormalized": true,
+    "status": "PINNED_RELEASE_CANDIDATE",
+    "completedOn": "2026-11-20",
+    "baseReference": "playQualityRecoveryCore",
+    "baselineStrippedSha256": "2ac57376fb096e7e35614eee8cd073bca99804efbe8d7306e49e2de005b57061",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-vulkan-display-unavailable.patch"
+    ],
+    "patchSha256": "3c04aeba1c3f909da57c1d89f9de752e01839b24c2c115111567f4191c347f4d",
+    "strippedBytes": 23158488,
+    "strippedSha256": "cf31885cf71c89ab64226da79507d0f4fa7fd3b8efd338ee4dd8d1ed523dba56",
+    "unstrippedBytes": 404553192,
+    "unstrippedSha256": "066d810c19cc960360bf00c14a7382f3f479398aa6ee0024529aee30a8324363",
+    "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
+    "binaryCommitted": false
+  },
   "n3ds09Decision": {
     "status": "DONE",
     "completedOn": "2026-09-12",
@@ -1245,7 +1262,7 @@
   ],
   "publication": {
     "publicRepository": "https://github.com/MateusSouzaAlves/GLP-EmuOrbitAzahar3ds",
-    "publicSourceTag": "component-source-2026-10-24",
-    "publicSourceCommit": "Resolve immutable snapshot tag; no private host completeness claim"
+    "publicSourceTag": "gpl-source-2026-11-20-display-recovery",
+    "publicSourceCommit": "Resolve immutable snapshot tag; native renderer delta only; no private host completeness claim"
   }
 }

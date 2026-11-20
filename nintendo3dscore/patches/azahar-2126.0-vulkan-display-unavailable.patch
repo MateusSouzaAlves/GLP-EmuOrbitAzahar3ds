@@ -1,0 +1,147 @@
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -161,7 +161,7 @@
+     device.destroyShaderModule(cursor_fragment_shader);
+ }
+ 
+-void RendererVulkan::PrepareRendertarget() {
++bool RendererVulkan::PrepareRendertarget() {
+     const auto& framebuffer_config = pica.regs.framebuffer_config;
+     const auto& regs_lcd = pica.regs_lcd;
+     for (u32 i = 0; i < 3; i++) {
+@@ -181,8 +181,11 @@
+             ConfigureFramebufferTexture(texture, framebuffer);
+         }
+ 
+-        LoadFBToScreenInfo(framebuffer, screen_infos[i], i == 1);
+-    }
++        if (!LoadFBToScreenInfo(framebuffer, screen_infos[i], i == 1)) {
++            return false;
++        }
++    }
++    return true;
+ }
+ 
+ void RendererVulkan::PrepareDraw(Frame* frame, const Layout::FramebufferLayout& layout) {
+@@ -235,8 +238,8 @@
+ }
+ 
+ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
+-                                    bool flipped) {
+-    if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
++                                    bool flipped, bool framebuffer_ready) {
++    if (!framebuffer_ready || !Settings::values.use_skip_duplicate_frames.GetValue() ||
+         Core::PerfStats::game_frames_updated) {
+         Frame* frame = window.GetRenderFrame();
+ 
+@@ -251,7 +254,26 @@
+         clear_color.float32[2] = Settings::values.bg_blue.GetValue();
+         clear_color.float32[3] = 1.0f;
+ 
+-        DrawScreens(frame, layout, flipped);
++        if (framebuffer_ready) {
++            DrawScreens(frame, layout, flipped);
++        } else {
++            // No source image is safe to sample. Present an initialized output frame,
++            // without binding any descriptors from this incomplete display snapshot.
++            renderpass_cache.EndRendering();
++            scheduler.Record([frame, renderpass = window.Renderpass()](vk::CommandBuffer cmdbuf) {
++                const vk::ClearValue clear{.color = {.float32 = std::array{0.f, 0.f, 0.f, 1.f}}};
++                const vk::RenderPassBeginInfo begin_info = {
++                    .renderPass = renderpass,
++                    .framebuffer = frame->framebuffer,
++                    .renderArea = vk::Rect2D{.offset = {0, 0},
++                                            .extent = {frame->width, frame->height}},
++                    .clearValueCount = 1,
++                    .pClearValues = &clear,
++                };
++                cmdbuf.beginRenderPass(begin_info, vk::SubpassContents::eInline);
++                cmdbuf.endRenderPass();
++            });
++        }
+         scheduler.Flush(frame->render_ready);
+         window.Present(frame);
+         if ((secondaryWindowEnabled && isSecondaryWindow) || (!secondaryWindowEnabled)) {
+@@ -261,7 +283,7 @@
+     }
+ }
+ 
+-void RendererVulkan::LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer,
++bool RendererVulkan::LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer,
+                                         ScreenInfo& screen_info, bool right_eye) {
+ 
+     if (framebuffer.address_right1 == 0 || framebuffer.address_right2 == 0) {
+@@ -289,8 +311,9 @@
+         screen_info.image_view = screen_info.texture.image_view;
+         screen_info.texcoords = {0.f, 0.f, 1.f, 1.f};
+ 
+-        ASSERT(false);
+-    }
++        return false;
++    }
++    return true;
+ }
+ 
+ void RendererVulkan::CompileShaders() {
+@@ -1140,10 +1163,12 @@
+ #endif
+ 
+     const Layout::FramebufferLayout& layout = render_window.GetFramebufferLayout();
+-    PrepareRendertarget();
+-    RenderScreenshot();
++    const bool framebuffer_ready = PrepareRendertarget();
++    if (framebuffer_ready) {
++        RenderScreenshot();
++    }
+     isSecondaryWindow = false;
+-    RenderToWindow(main_present_window, layout, false);
++    RenderToWindow(main_present_window, layout, false, framebuffer_ready);
+ #ifndef ANDROID
+     if (Settings::values.layout_option.GetValue() == Settings::LayoutOption::SeparateWindows) {
+         ASSERT(secondary_window);
+@@ -1153,7 +1178,7 @@
+                 *secondary_window, instance, scheduler, IsLowRefreshRate());
+         }
+         isSecondaryWindow = true;
+-        RenderToWindow(*secondary_present_window_ptr, secondary_layout, false);
++        RenderToWindow(*secondary_present_window_ptr, secondary_layout, false, framebuffer_ready);
+         secondary_window->PollEvents();
+     }
+ #endif
+@@ -1166,7 +1191,7 @@
+                 *secondary_window, instance, scheduler, IsLowRefreshRate());
+         }
+         isSecondaryWindow = true;
+-        RenderToWindow(*secondary_present_window_ptr, secondary_layout, false);
++        RenderToWindow(*secondary_present_window_ptr, secondary_layout, false, framebuffer_ready);
+         secondary_window->PollEvents();
+     }
+ #endif
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.h b/src/video_core/renderer_vulkan/renderer_vulkan.h
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.h
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.h
+@@ -91,13 +91,13 @@
+     void ConfigureFramebufferTexture(TextureInfo& texture,
+                                      const Pica::FramebufferConfig& framebuffer);
+     void ConfigureRenderPipeline();
+-    void PrepareRendertarget();
++    bool PrepareRendertarget();
+     void RenderScreenshot();
+     void RenderScreenshotWithStagingCopy();
+     bool TryRenderScreenshotWithHostMemory();
+     void PrepareDraw(Frame* frame, const Layout::FramebufferLayout& layout);
+     void RenderToWindow(PresentWindow& window, const Layout::FramebufferLayout& layout,
+-                        bool flipped);
++                        bool flipped, bool framebuffer_ready);
+ 
+     void DrawScreens(Frame* frame, const Layout::FramebufferLayout& layout, bool flipped);
+     void DrawBottomScreen(const Layout::FramebufferLayout& layout,
+@@ -114,6 +114,6 @@
+ 
+     void DrawCursor(const Layout::FramebufferLayout& layout);
+ 
+-    void LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer, ScreenInfo& screen_info,
++    bool LoadFBToScreenInfo(const Pica::FramebufferConfig& framebuffer, ScreenInfo& screen_info,
+                             bool right_eye);
+     void FillScreen(Common::Vec3<u8> color, const TextureInfo& texture);

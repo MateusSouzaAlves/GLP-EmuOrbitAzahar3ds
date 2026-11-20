@@ -45,5 +45,17 @@
     "snapshot": "component-source-0.3.27-2026-10-24",
     "scope": "Accept existing archive game IDs in feature launch/settings and control profiles. Native core unchanged. Candidate source publication, not Play publication.",
     "aab_sha256": "92dc677b668386e60f09dd6dfb73223bbcb026772dc753ce1f9a91b93aea4942"
+  },
+  "nativeDisplayRecovery": {
+    "sourceTag": "gpl-source-2026-11-20-display-recovery",
+    "scope": "Renderer-only unavailable-display recovery and opt-in debug-location normalization. Same Azahar revision and save schema; source/build record only, no whole-app or affected-device qualification.",
+    "expectedBinary": {
+      "bytes": 23158488,
+      "sha256": "cf31885cf71c89ab64226da79507d0f4fa7fd3b8efd338ee4dd8d1ed523dba56"
+    },
+    "priorBinarySha256": "2ac57376fb096e7e35614eee8cd073bca99804efbe8d7306e49e2de005b57061",
+    "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-display-unavailable.patch",
+    "patchSha256": "3c04aeba1c3f909da57c1d89f9de752e01839b24c2c115111567f4191c347f4d",
+    "sourceNoticeReference": "Immutable source tag identifies this native derivation. Complete private host remains outside this component snapshot; final application notices bind the final source commit separately."
   }
 }

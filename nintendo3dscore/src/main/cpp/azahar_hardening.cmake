@@ -25,6 +25,15 @@ if(NOT _emuorbit_n3ds_core_hardening_scheduled)
             -fdata-sections
             -fno-ident
     )
+    # Older recipes leave the out-of-tree build and NDK locations in DWARF.
+    # LLD hashes that debug data into the Build ID, even in the stripped core.
+    # Keep those historical recipes intact; the display-recovery recipe opts in.
+    if(EMUORBIT_N3DS_NORMALIZE_DEBUG_PATHS)
+        add_compile_options(
+                "-fdebug-prefix-map=${CMAKE_BINARY_DIR}=./build"
+                "-fdebug-prefix-map=${CMAKE_ANDROID_NDK}=./ndk"
+        )
+    endif()
 
     function(emuorbit_harden_azahar_libretro)
         # Azahar names the compiled shared-library target `citra_libretro` and

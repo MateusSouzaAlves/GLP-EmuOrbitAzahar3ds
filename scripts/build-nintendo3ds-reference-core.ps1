@@ -11,7 +11,8 @@ param(
     [string] $BuildDirectory,
     [string] $OutputDirectory = (Join-Path $env:TEMP 'emuorbit-n3ds-reference-core'),
     [ValidateRange(1,64)][int] $BuildParallelism = 2,
-    [switch] $UpdateCompatibilityCandidate
+    [switch] $UpdateCompatibilityCandidate,
+    [switch] $PreviousDisplayBaseline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,6 +60,27 @@ if (-not $UpdateCompatibilityCandidate -and $manifest.playQualityRecoveryCore) {
         throw 'Unexpected recovery core recipe; never apply an arbitrary patch or relax a pin'
     }
     $patches += Join-Path $projectRoot $activeArtifact.patches[0]
+}
+# Historical baseline reconstruction remains explicit and pinned; normal builds use the display fix.
+if ($UpdateCompatibilityCandidate -and $PreviousDisplayBaseline) {
+    throw 'Choose one pinned reference recipe'
+}
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline) {
+    $displayArtifact = $manifest.vulkanDisplayRecoveryCore
+    if ($null -eq $displayArtifact -or $displayArtifact.status -ne 'PINNED_RELEASE_CANDIDATE' -or
+        $displayArtifact.baseReference -ne 'playQualityRecoveryCore' -or
+        $displayArtifact.baselineStrippedSha256 -ne $activeArtifact.strippedSha256 -or
+        @($displayArtifact.patches).Count -ne 1 -or $displayArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-vulkan-display-unavailable.patch') {
+        throw 'Unexpected display recovery recipe; never apply an arbitrary patch or relax a pin'
+    }
+    $displayPatch = Join-Path $projectRoot $displayArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $displayPatch).Hash.ToLowerInvariant() -ne
+            $displayArtifact.patchSha256) {
+        throw 'Display recovery patch differs from its exact source pin'
+    }
+    $patches += $displayPatch
+    $activeArtifact = $displayArtifact
 }
 $hardeningScript = (Resolve-Path -LiteralPath (Join-Path $projectRoot `
     'nintendo3dscore\src\main\cpp\azahar_hardening.cmake')).Path.Replace('\', '/')
@@ -157,6 +179,11 @@ $configureArguments = @(
     "-DCMAKE_PROJECT_INCLUDE=$hardeningScript",
     "-DEMUORBIT_N3DS_CORE_EXPORT_MAP=$coreExportMap"
 )
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline) {
+    $configureArguments += '-DEMUORBIT_N3DS_NORMALIZE_DEBUG_PATHS=ON'
+} else {
+    $configureArguments += '-DEMUORBIT_N3DS_NORMALIZE_DEBUG_PATHS=OFF'
+}
 if (Test-Path Env:SOURCE_DATE_EPOCH) {
     $previousSourceDateEpoch = $env:SOURCE_DATE_EPOCH
 }

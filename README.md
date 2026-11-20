@@ -10,6 +10,31 @@ da fonte não é publicação de APK nem certificação de toda a interface do a
 ROMs, homebrew, BIOS, firmware, chaves, saves, credenciais, telemetria e
 binários pré-compilados não fazem parte deste pacote de fonte.
 
+## Atualização nativa de 20/11/2026
+
+A tag `gpl-source-2026-11-20-display-recovery` acrescenta a proteção para uma
+imagem de apresentação indisponível. O caminho normal é preservado; o caminho
+sem imagem apresenta uma saída inicializada e permite a recuperação posterior.
+Não altera serialização, identidade, dados internos, anúncios ou controles.
+A causa da indisponibilidade e a pouca RAM não foram demonstradas.
+
+A receita padrão agora usa `vulkanDisplayRecoveryCore`, preservando os registros
+`referenceBuild` e `playQualityRecoveryCore`. O core tem **23.158.488 bytes** e
+SHA-256 `cf31885cf71c89ab64226da79507d0f4fa7fd3b8efd338ee4dd8d1ed523dba56`.
+Os caminhos de debug de build e NDK são normalizados somente nesta receita;
+o build antigo recompilado fora da árvore diferiu apenas na nota de Build ID.
+Não foi reclassificado como uma reprodução exata do binário antigo.
+
+A opção `-PreviousDisplayBaseline` conserva a receita anterior. Use uma fonte
+limpa para ela; um checkout já alterado para o novo renderer será recusado pelo
+pin antigo. Os testes controlados extraem os corpos reais do renderer; exigem
+fonte/ferramentas pinadas e um aparelho Android autorizado, sem jogos ou rede.
+Não substituem validação de driver, saves ou do Xiaomi do incidente.
+
+O escopo compartilhado/host continua com o limite descrito no SOURCE_REFRESH.
+Esta publicação contém fonte, sem APK/AAB ou arquivos de usuários. A tag imutável e `nativeDisplayRecovery` identificam esta derivação;
+os notices finais da aplicação vinculam o commit publicado separadamente.
+
 ## Composição da fonte
 
 - `third_party/azahar`: Azahar 2126.0 em
@@ -53,7 +78,7 @@ Ninja `1.10.2`, Python 3 e Git:
   -OutputDirectory .\out
 ```
 
-A referência auditada é `out/azahar_libretro.so`, com 23.157.736 bytes e
+A referência anterior auditada era `out/azahar_libretro.so`, com 23.157.736 bytes e
 SHA-256 `2ac57376fb096e7e35614eee8cd073bca99804efbe8d7306e49e2de005b57061`.
 O registro `referenceBuild` conserva a evidência histórica do core anterior;
 `playQualityRecoveryCore` fixa o artefato corrigido e o único patch adicional.

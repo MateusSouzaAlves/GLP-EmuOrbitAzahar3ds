@@ -22,3 +22,11 @@ python -B scripts/verify-source-snapshot.py
 
 Initialize recorded gitlinks recursively for builds. This check verifies files
 and recorded pins; it does not claim a full app build or license certification.
+
+## Native renderer refresh — 2026-11-20
+
+Only the pinned renderer patch, exact new build recipe/pins and matching
+component source/compliance records were added. Historical expected binaries,
+source tags and the unresolved full Android host boundary remain intact.
+The fixed core was compiled and its contract/packaging guards passed locally;
+normal R8 save/driver checks are separate. No crash cause is attributed to RAM.
