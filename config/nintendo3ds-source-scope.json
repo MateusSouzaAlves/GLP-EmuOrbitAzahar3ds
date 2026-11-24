@@ -110,6 +110,29 @@
     "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
     "binaryCommitted": false
   },
+  "vulkanPipelineRecoveryCore": {
+    "debugPathsNormalized": true,
+    "status": "PINNED_RELEASE_CANDIDATE",
+    "completedOn": "2026-11-23",
+    "baseReference": "vulkanDisplayRecoveryCore",
+    "baselineStrippedSha256": "cf31885cf71c89ab64226da79507d0f4fa7fd3b8efd338ee4dd8d1ed523dba56",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-vulkan-pipeline-unavailable.patch"
+    ],
+    "patchSha256": "fe54b759963b2f0f92d5393b502782e00d68928be32c6104a7ddf4e09ef6aab3",
+    "strippedBytes": 23160096,
+    "strippedSha256": "239a490f6bec6d22dcd7f360c96fb0da5f809e1402f5b8573578390366408309",
+    "unstrippedBytes": 404567440,
+    "unstrippedSha256": "a58a2524055cee8bac293a136e3237fee4a575899e384347e03a593bbae38bca",
+    "canonicalWorkPaths": {
+      "source": "D:/EmuOrbitNative/n3ds-20261120/source",
+      "build": "D:/EmuOrbitNative/n3ds-20261120/build-baseline",
+      "ndk": "D:/EmuOrbitNative/n3ds-tools/android-ndk-r27d",
+      "reason": "ThinLTO promoted-local symbol suffixes depend on absolute work paths and enter the GNU Build ID"
+    },
+    "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
+    "binaryCommitted": false
+  },
   "n3ds09Decision": {
     "status": "DONE",
     "completedOn": "2026-09-12",
@@ -1262,7 +1285,7 @@
   ],
   "publication": {
     "publicRepository": "https://github.com/MateusSouzaAlves/GLP-EmuOrbitAzahar3ds",
-    "publicSourceTag": "gpl-source-2026-11-20-display-recovery",
-    "publicSourceCommit": "Resolve immutable snapshot tag; native renderer delta only; no private host completeness claim"
+    "publicSourceTag": "gpl-source-2026-11-24-pipeline-recovery",
+    "publicSourceCommit": "Resolve immutable snapshot tag; native renderer pipeline delta only; no private host completeness claim"
   }
 }

@@ -12,7 +12,8 @@ param(
     [string] $OutputDirectory = (Join-Path $env:TEMP 'emuorbit-n3ds-reference-core'),
     [ValidateRange(1,64)][int] $BuildParallelism = 2,
     [switch] $UpdateCompatibilityCandidate,
-    [switch] $PreviousDisplayBaseline
+    [switch] $PreviousDisplayBaseline,
+    [switch] $PreviousPipelineBaseline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -81,6 +82,27 @@ if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline) {
     }
     $patches += $displayPatch
     $activeArtifact = $displayArtifact
+}
+# The pipeline fix is the normal recipe; -PreviousPipelineBaseline rebuilds the exact display pin.
+if ($PreviousPipelineBaseline -and ($UpdateCompatibilityCandidate -or $PreviousDisplayBaseline)) {
+    throw 'Choose one pinned reference recipe'
+}
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -not $PreviousPipelineBaseline) {
+    $pipelineArtifact = $manifest.vulkanPipelineRecoveryCore
+    if ($null -eq $pipelineArtifact -or $pipelineArtifact.status -ne 'PINNED_RELEASE_CANDIDATE' -or
+        $pipelineArtifact.baseReference -ne 'vulkanDisplayRecoveryCore' -or
+        $pipelineArtifact.baselineStrippedSha256 -ne $activeArtifact.strippedSha256 -or
+        @($pipelineArtifact.patches).Count -ne 1 -or $pipelineArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-vulkan-pipeline-unavailable.patch') {
+        throw 'Unexpected pipeline recovery recipe; never apply an arbitrary patch or relax a pin'
+    }
+    $pipelinePatch = Join-Path $projectRoot $pipelineArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $pipelinePatch).Hash.ToLowerInvariant() -ne
+            $pipelineArtifact.patchSha256) {
+        throw 'Pipeline recovery patch differs from its exact source pin'
+    }
+    $patches += $pipelinePatch
+    $activeArtifact = $pipelineArtifact
 }
 $hardeningScript = (Resolve-Path -LiteralPath (Join-Path $projectRoot `
     'nintendo3dscore\src\main\cpp\azahar_hardening.cmake')).Path.Replace('\', '/')

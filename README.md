@@ -10,6 +10,28 @@ da fonte não é publicação de APK nem certificação de toda a interface do a
 ROMs, homebrew, BIOS, firmware, chaves, saves, credenciais, telemetria e
 binários pré-compilados não fazem parte deste pacote de fonte.
 
+## Atualização nativa de 24/11/2026
+
+A tag `gpl-source-2026-11-24-pipeline-recovery` acrescenta a proteção para a
+falha de criação de um pipeline gráfico Vulkan. Antes, essa falha abortava o
+core; agora o desenho afetado é pulado e o core continua. O caminho normal e o
+patch de 20/11 continuam preservados. Não altera serialização, identidade,
+dados internos, anúncios ou controles. A causa da falha do driver não foi
+demonstrada.
+
+A receita padrão agora usa `vulkanPipelineRecoveryCore`, sobre
+`vulkanDisplayRecoveryCore`. O core tem **23.160.096 bytes** e SHA-256
+`239a490f6bec6d22dcd7f360c96fb0da5f809e1402f5b8573578390366408309`.
+Ele só reproduz esse hash nos caminhos absolutos registrados em
+`canonicalWorkPaths`, porque os sufixos de símbolos do ThinLTO entram no
+Build ID. A opção `-PreviousPipelineBaseline` reconstrói o pin de 20/11. O teste
+`scripts/test-nintendo3ds-pipeline-unavailable.py` exige fonte/ferramentas
+pinadas e um aparelho Android autorizado, sem jogos ou rede.
+
+O limite do escopo compartilhado/host continua o mesmo. A tag imutável e
+`nativePipelineRecovery` identificam esta derivação, sem APK/AAB ou arquivos
+de usuários.
+
 ## Atualização nativa de 20/11/2026
 
 A tag `gpl-source-2026-11-20-display-recovery` acrescenta a proteção para uma

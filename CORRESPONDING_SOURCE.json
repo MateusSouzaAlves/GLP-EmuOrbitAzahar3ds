@@ -57,5 +57,17 @@
     "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-display-unavailable.patch",
     "patchSha256": "3c04aeba1c3f909da57c1d89f9de752e01839b24c2c115111567f4191c347f4d",
     "sourceNoticeReference": "Immutable source tag identifies this native derivation. Complete private host remains outside this component snapshot; final application notices bind the final source commit separately."
+  },
+  "nativePipelineRecovery": {
+    "sourceTag": "gpl-source-2026-11-24-pipeline-recovery",
+    "scope": "Renderer-only recovery when Vulkan graphics pipeline creation fails, on top of the display recovery. Same Azahar revision and save schema; source/build record only, no whole-app or affected-device qualification.",
+    "expectedBinary": {
+      "bytes": 23160096,
+      "sha256": "239a490f6bec6d22dcd7f360c96fb0da5f809e1402f5b8573578390366408309"
+    },
+    "priorBinarySha256": "cf31885cf71c89ab64226da79507d0f4fa7fd3b8efd338ee4dd8d1ed523dba56",
+    "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-pipeline-unavailable.patch",
+    "patchSha256": "fe54b759963b2f0f92d5393b502782e00d68928be32c6104a7ddf4e09ef6aab3",
+    "sourceNoticeReference": "Immutable source tag identifies this native derivation. Complete private host remains outside this component snapshot; final application notices bind the final source commit separately."
   }
 }

@@ -1,0 +1,163 @@
+diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.cpp
+@@ -82,6 +82,11 @@ GraphicsPipeline::GraphicsPipeline(const Instance& instance_, RenderManager& ren
+ GraphicsPipeline::~GraphicsPipeline() = default;
+ 
+ bool GraphicsPipeline::TryBuild(bool wait_built) {
++    // A pipeline rejected by the driver is not retried in this session.
++    if (IsUnavailable()) {
++        return false;
++    }
++
+     // The pipeline is currently being compiled. We can either wait for it
+     // or skip the draw.
+     if (is_pending) {
+@@ -99,6 +104,9 @@ bool GraphicsPipeline::TryBuild(bool wait_built) {
+     if (!shaders_pending && instance.IsPipelineCreationCacheControlSupported() && Build(true)) {
+         return true;
+     }
++    if (IsUnavailable()) {
++        return false;
++    }
+ 
+     // Fallback to (a)synchronous compilation
+     worker->QueueWork([this] { Build(); });
+@@ -106,7 +114,7 @@ bool GraphicsPipeline::TryBuild(bool wait_built) {
+     return wait_built;
+ }
+ 
+-bool GraphicsPipeline::Build(bool fail_on_compile_required) {
++bool GraphicsPipeline::Build(bool fail_on_compile_required) try {
+     MICROPROFILE_SCOPE(Vulkan_Pipeline);
+ 
+     const u32 stride_alignment = instance.GetMinVertexStrideAlignment();
+@@ -293,6 +301,18 @@ bool GraphicsPipeline::Build(bool fail_on_compile_required) {
+ 
+     MarkDone();
+     return true;
++} catch (const vk::SystemError& err) {
++    // Vulkan-Hpp throws for every result other than success or compile-required.
++    // Uncaught on a pipeline worker this terminates the process, so record the
++    // driver code, release waiters and let callers skip draws needing this pipeline.
++    const auto code = static_cast<vk::Result>(err.code().value());
++    LOG_ERROR(Render_Vulkan,
++              "Graphics pipeline {:016X} unavailable: VkResult {} ({}); its draws are skipped",
++              info.state.OptimizedHash(instance), static_cast<s32>(code), vk::to_string(code));
++    pipeline.reset();
++    unavailable.store(true, std::memory_order::release);
++    MarkDone();
++    return false;
+ }
+ 
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+--- a/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
++++ b/src/video_core/renderer_vulkan/vk_graphics_pipeline.h
+@@ -322,6 +322,12 @@ public:
+ 
+     bool Build(bool fail_on_compile_required = false);
+ 
++    /// True once the driver rejected this pipeline. Waiters are released, the
++    /// handle stays null and draws needing it are skipped for this session.
++    [[nodiscard]] bool IsUnavailable() const noexcept {
++        return unavailable.load(std::memory_order::acquire);
++    }
++
+     [[nodiscard]] vk::Pipeline Handle() const noexcept {
+         return *pipeline;
+     }
+@@ -338,6 +344,7 @@ private:
+     PipelineInfo info;
+     std::array<Shader*, 3> stages;
+     bool is_pending{};
++    std::atomic_bool unavailable{false};
+ };
+ 
+ } // namespace Vulkan
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -377,6 +377,9 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+     if (!pipeline->IsDone() && !pipeline->TryBuild(wait_built)) {
+         return false;
+     }
++    if (pipeline->IsUnavailable()) {
++        return false;
++    }
+ 
+     const bool is_dirty = scheduler.IsStateDirty(StateFlags::Pipeline);
+     const bool pipeline_dirty = (current_pipeline != pipeline) || is_dirty;
+@@ -485,7 +488,12 @@ bool PipelineCache::BindPipeline(PipelineInfo& info, bool wait_built) {
+             if (!pipeline->IsDone()) {
+                 pipeline->WaitDone();
+             }
+-            cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
++            // An asynchronous build can fail after this command was recorded.
++            // Never bind its null handle; the following draws observe the flag.
++            bound_pipeline_unavailable = pipeline->IsUnavailable();
++            if (!bound_pipeline_unavailable) {
++                cmdbuf.bindPipeline(vk::PipelineBindPoint::eGraphics, pipeline->Handle());
++            }
+         }
+ 
+         cmdbuf.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *pipeline_layout, 0,
+diff --git a/src/video_core/renderer_vulkan/vk_pipeline_cache.h b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.h
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.h
+@@ -69,6 +69,12 @@ public:
+     /// Binds a pipeline using the provided information
+     bool BindPipeline(PipelineInfo& info, bool wait_built = false);
+ 
++    /// Read only from recorded commands: true when the last pipeline bind command
++    /// found its pipeline unavailable, so the recorded draw must be skipped.
++    [[nodiscard]] bool IsBoundPipelineUnavailable() const noexcept {
++        return bound_pipeline_unavailable;
++    }
++
+     Pica::Shader::Generator::ExtraVSConfig CalcExtraConfig(
+         const Pica::Shader::Generator::PicaVSConfig& config);
+ 
+@@ -151,6 +157,8 @@ private:
+     Common::ThreadWorker shader_workers;
+     PipelineInfo current_info{};
+     GraphicsPipeline* current_pipeline{};
++    // Written and read only by recorded commands, executed in order on one thread.
++    bool bound_pipeline_unavailable{};
+     std::array<DescriptorHeap, NumDescriptorHeaps> descriptor_heaps;
+     std::array<vk::DescriptorSet, NumRasterizerSets> bound_descriptor_sets{};
+     std::array<u32, NumDynamicOffsets> offsets{};
+diff --git a/src/video_core/renderer_vulkan/vk_rasterizer.cpp b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+--- a/src/video_core/renderer_vulkan/vk_rasterizer.cpp
++++ b/src/video_core/renderer_vulkan/vk_rasterizer.cpp
+@@ -481,6 +481,9 @@ bool RasterizerVulkan::AccelerateDrawBatchInternal(bool is_indexed) {
+     };
+ 
+     scheduler.Record([this, params](vk::CommandBuffer cmdbuf) {
++        if (pipeline_cache.IsBoundPipelineUnavailable()) {
++            return;
++        }
+         std::array<vk::DeviceSize, 16> offsets;
+         std::transform(params.bindings.begin(), params.bindings.end(), offsets.begin(),
+                        [](u32 offset) { return static_cast<vk::DeviceSize>(offset); });
+@@ -605,9 +608,7 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+     bool succeeded = true;
+     if (accelerate) {
+         succeeded = AccelerateDrawBatchInternal(is_indexed);
+-    } else {
+-        pipeline_cache.BindPipeline(pipeline_info, true);
+-
++    } else if (pipeline_cache.BindPipeline(pipeline_info, true)) {
+         const u32 vertex_count = static_cast<u32>(vertex_batch.size());
+         const u32 vertex_size = vertex_count * sizeof(HardwareVertex);
+         const auto [buffer, offset, _] = stream_buffer.Map(vertex_size, sizeof(HardwareVertex));
+@@ -616,6 +617,9 @@ bool RasterizerVulkan::Draw(bool accelerate, bool is_indexed) {
+         stream_buffer.Commit(vertex_size);
+ 
+         scheduler.Record([this, offset = offset, vertex_count](vk::CommandBuffer cmdbuf) {
++            if (pipeline_cache.IsBoundPipelineUnavailable()) {
++                return;
++            }
+             cmdbuf.bindVertexBuffers(0, stream_buffer.Handle(), offset);
+             cmdbuf.draw(vertex_count, 1, 0, 0);
+         });

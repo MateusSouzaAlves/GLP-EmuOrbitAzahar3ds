@@ -30,3 +30,12 @@ component source/compliance records were added. Historical expected binaries,
 source tags and the unresolved full Android host boundary remain intact.
 The fixed core was compiled and its contract/packaging guards passed locally;
 normal R8 save/driver checks are separate. No crash cause is attributed to RAM.
+
+## Native pipeline refresh — 2026-11-24
+
+Only the pinned Vulkan pipeline-failure patch, the exact build recipe/pins and
+matching compliance records were added on top of the 2026-11-20 refresh.
+Historical expected binaries, source tags and the unresolved full Android host
+boundary remain intact. The fixed core was rebuilt from a clean build directory
+at the recorded canonical paths and matched its pinned SHA-256; driver, save and
+device checks are separate. No driver failure cause is asserted.
