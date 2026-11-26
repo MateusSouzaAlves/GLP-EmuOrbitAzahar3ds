@@ -39,3 +39,13 @@ Historical expected binaries, source tags and the unresolved full Android host
 boundary remain intact. The fixed core was rebuilt from a clean build directory
 at the recorded canonical paths and matched its pinned SHA-256; driver, save and
 device checks are separate. No driver failure cause is asserted.
+
+## Native shutdown refresh — 2026-11-26
+
+Only the three pinned shutdown patches (Download Play worker stop, worker stop
+wakeup, Vulkan fence-wait recovery), the exact build recipe/pins, their tests and
+harness sources and matching compliance records were added on top of the
+2026-11-24 refresh. Historical expected binaries, source tags and the unresolved
+full Android host boundary remain intact. The fixed core was rebuilt from a clean
+build directory at the recorded canonical paths and matched its pinned SHA-256;
+driver, save and device checks are separate.

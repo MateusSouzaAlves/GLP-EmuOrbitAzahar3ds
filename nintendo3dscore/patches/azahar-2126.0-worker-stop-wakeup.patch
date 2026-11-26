@@ -1,0 +1,67 @@
+diff --git a/src/citra_libretro/libretro_vk.cpp b/src/citra_libretro/libretro_vk.cpp
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -759,7 +759,16 @@ MasterSemaphoreLibRetro::MasterSemaphoreLibRetro(const Instance& instance_) : in
+ }
+ 
+ MasterSemaphoreLibRetro::~MasterSemaphoreLibRetro() {
+-    // wait_thread will be automatically stopped by jthread destructor
++    // EmuOrbit: stop the wait thread with the lost-wakeup guard of Common::StatefulThreadWorker,
++    // before the fences it returns to free_queue are destroyed.
++    if (wait_thread.joinable()) {
++        wait_thread.request_stop();
++        {
++            std::scoped_lock lock{wait_mutex};
++        }
++        wait_cv.notify_all();
++        wait_thread.join();
++    }
+     // Clean up remaining fences
+     const vk::Device device{instance.GetDevice()};
+     for (const auto& fence : free_queue) {
+diff --git a/src/common/thread_worker.h b/src/common/thread_worker.h
+--- a/src/common/thread_worker.h
++++ b/src/common/thread_worker.h
+@@ -75,6 +75,20 @@ public:
+         }
+     }
+ 
++    ~StatefulThreadWorker() {
++        // EmuOrbit: the CondvarWait polyfill wakes a stopped worker without taking queue_mutex,
++        // so a worker between its predicate check and the wait can miss that wakeup and the
++        // jthread joins never return. After every stop request, pass through the mutex (each
++        // worker is then waiting or has seen the stop) and wake the workers again.
++        for (auto& thread : threads) {
++            thread.request_stop();
++        }
++        {
++            std::scoped_lock lock{queue_mutex};
++        }
++        condition.notify_all();
++    }
++
+     StatefulThreadWorker& operator=(const StatefulThreadWorker&) = delete;
+     StatefulThreadWorker(const StatefulThreadWorker&) = delete;
+ 
+diff --git a/src/video_core/renderer_vulkan/vk_scheduler.cpp b/src/video_core/renderer_vulkan/vk_scheduler.cpp
+--- a/src/video_core/renderer_vulkan/vk_scheduler.cpp
++++ b/src/video_core/renderer_vulkan/vk_scheduler.cpp
+@@ -57,7 +57,17 @@ Scheduler::Scheduler(const Instance& instance)
+     }
+ }
+ 
+-Scheduler::~Scheduler() = default;
++Scheduler::~Scheduler() {
++    // EmuOrbit: stop the worker with the lost-wakeup guard of Common::StatefulThreadWorker.
++    if (worker_thread.joinable()) {
++        worker_thread.request_stop();
++        {
++            std::scoped_lock lock{queue_mutex};
++        }
++        event_cv.notify_all();
++        worker_thread.join();
++    }
++}
+ 
+ void Scheduler::Flush(vk::Semaphore signal, vk::Semaphore wait) {
+     // When flushing, we only send data to the worker thread; no waiting is necessary.

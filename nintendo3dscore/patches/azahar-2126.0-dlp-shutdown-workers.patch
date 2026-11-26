@@ -1,0 +1,112 @@
+diff --git a/src/core/core.cpp b/src/core/core.cpp
+--- a/src/core/core.cpp
++++ b/src/core/core.cpp
+@@ -37,6 +37,7 @@
+ #include "core/hle/service/apt/applet_manager.h"
+ #include "core/hle/service/apt/apt.h"
+ #include "core/hle/service/cam/cam.h"
++#include "core/hle/service/dlp/dlp.h"
+ #include "core/hle/service/fs/archive.h"
+ #include "core/hle/service/gsp/gsp.h"
+ #include "core/hle/service/gsp/gsp_gpu.h"
+@@ -690,6 +691,13 @@ void System::RegisterImageInterface(std::shared_ptr<Frontend::ImageInterface> im
+ 
+ void System::Shutdown(bool is_deserializing) {
+ 
++    // EmuOrbit: join the DLP connection workers first. They poll nwm::UDS through the service
++    // manager, which is released below before the kernel destroys the DLP services that own
++    // those threads.
++    if (service_manager) {
++        Service::DLP::StopConnectionWorkers(*this);
++    }
++
+     // Shutdown emulation session
+     is_powered_on = false;
+ 
+diff --git a/src/core/hle/service/dlp/dlp.cpp b/src/core/hle/service/dlp/dlp.cpp
+--- a/src/core/hle/service/dlp/dlp.cpp
++++ b/src/core/hle/service/dlp/dlp.cpp
+@@ -17,4 +17,17 @@ void InstallInterfaces(Core::System& system) {
+     std::make_shared<DLP_SRVR>()->InstallAsService(service_manager);
+ }
+ 
++void StopConnectionWorkers(Core::System& system) {
++    auto& service_manager = system.ServiceManager();
++    if (auto srvr = service_manager.GetService<DLP_SRVR>("dlp:SRVR")) {
++        srvr->StopConnectionWorker();
++    }
++    if (auto clnt = service_manager.GetService<DLP_CLNT>("dlp:CLNT")) {
++        clnt->StopConnectionWorker();
++    }
++    if (auto fkcl = service_manager.GetService<DLP_FKCL>("dlp:FKCL")) {
++        fkcl->StopConnectionWorker();
++    }
++}
++
+ } // namespace Service::DLP
+diff --git a/src/core/hle/service/dlp/dlp.h b/src/core/hle/service/dlp/dlp.h
+--- a/src/core/hle/service/dlp/dlp.h
++++ b/src/core/hle/service/dlp/dlp.h
+@@ -15,4 +15,7 @@ namespace Service::DLP {
+ /// Initializes the DLP services.
+ void InstallInterfaces(Core::System& system);
+ 
++/// Joins the DLP connection worker threads while the services they poll are still alive.
++void StopConnectionWorkers(Core::System& system);
++
+ } // namespace Service::DLP
+diff --git a/src/core/hle/service/dlp/dlp_clt_base.cpp b/src/core/hle/service/dlp/dlp_clt_base.cpp
+--- a/src/core/hle/service/dlp/dlp_clt_base.cpp
++++ b/src/core/hle/service/dlp/dlp_clt_base.cpp
+@@ -859,6 +859,10 @@ bool DLP_Clt_Base::InstallEncryptedCIAFromFragments(std::set<ReceivedFragment>&
+     return !install_errored;
+ }
+ 
++void DLP_Clt_Base::StopConnectionWorker() {
++    DisconnectFromServer();
++}
++
+ void DLP_Clt_Base::DisconnectFromServer() {
+     is_connected = false;
+     if (client_connection_worker.joinable()) {
+diff --git a/src/core/hle/service/dlp/dlp_clt_base.h b/src/core/hle/service/dlp/dlp_clt_base.h
+--- a/src/core/hle/service/dlp/dlp_clt_base.h
++++ b/src/core/hle/service/dlp/dlp_clt_base.h
+@@ -42,6 +42,10 @@ struct DLPServerInfo {
+ static_assert(sizeof(DLPServerInfo) == 0x298);
+ 
+ class DLP_Clt_Base : public DLP_Base {
++public:
++    /// Disconnects and joins the connection worker (used before system shutdown).
++    void StopConnectionWorker();
++
+ protected:
+     DLP_Clt_Base(Core::System& s, std::string unique_string_id);
+     virtual ~DLP_Clt_Base();
+diff --git a/src/core/hle/service/dlp/dlp_srvr.cpp b/src/core/hle/service/dlp/dlp_srvr.cpp
+--- a/src/core/hle/service/dlp/dlp_srvr.cpp
++++ b/src/core/hle/service/dlp/dlp_srvr.cpp
+@@ -928,6 +928,10 @@ bool DLP_SRVR::SendNextCIAFragment(ClientState& cl, u8 block_frag_index) {
+     return true;
+ }
+ 
++void DLP_SRVR::StopConnectionWorker() {
++    EndConnectionManager();
++}
++
+ void DLP_SRVR::EndConnectionManager() {
+     is_hosting = false;
+     if (server_connection_worker.joinable()) {
+diff --git a/src/core/hle/service/dlp/dlp_srvr.h b/src/core/hle/service/dlp/dlp_srvr.h
+--- a/src/core/hle/service/dlp/dlp_srvr.h
++++ b/src/core/hle/service/dlp/dlp_srvr.h
+@@ -34,6 +34,9 @@ public:
+         return true;
+     }
+ 
++    /// Ends hosting and joins the connection worker (used before system shutdown).
++    void StopConnectionWorker();
++
+ private:
+     std::shared_ptr<FS::FS_USER> GetFS();
+ 

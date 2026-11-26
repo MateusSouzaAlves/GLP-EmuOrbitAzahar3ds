@@ -10,6 +10,31 @@ da fonte não é publicação de APK nem certificação de toda a interface do a
 ROMs, homebrew, BIOS, firmware, chaves, saves, credenciais, telemetria e
 binários pré-compilados não fazem parte deste pacote de fonte.
 
+## Atualização nativa de 26/11/2026
+
+A tag `gpl-source-2026-11-26-shutdown-recovery` acrescenta três correções que só
+agem ao fechar o jogo ou quando o Vulkan já falhou: as threads de conexão do
+Download Play param antes de o core liberar os serviços (antes, uma delas podia
+ler um serviço já liberado); as threads de trabalho não perdem o aviso de parada
+(antes, o fechamento podia travar); e uma falha na espera de fences Vulkan
+termina o trabalho pendente em vez de abortar o core. Não altera serialização,
+identidade, dados internos, cache de shaders, anúncios ou controles.
+
+A receita padrão agora usa `vulkanFenceWaitRecoveryCore`, sobre
+`workerStopRecoveryCore`, `dlpShutdownRecoveryCore` e
+`vulkanPipelineRecoveryCore`. O core tem **23.163.528 bytes** e SHA-256
+`a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd`, também só
+nos caminhos absolutos de `canonicalWorkPaths`. As opções
+`-PreviousFenceWaitBaseline`, `-PreviousWorkerStopBaseline` e
+`-PreviousDlpBaseline` reconstroem as camadas anteriores. Os testes
+`scripts/test-nintendo3ds-dlp-shutdown.py`, `scripts/test-nintendo3ds-worker-stop.py`
+e `scripts/test-nintendo3ds-fence-wait-recovery.py` exigem fonte/ferramentas
+pinadas e um aparelho Android autorizado, sem jogos comerciais ou rede.
+
+O limite do escopo compartilhado/host continua o mesmo. A tag imutável e
+`nativeShutdownRecovery` identificam esta derivação, sem APK/AAB ou arquivos
+de usuários.
+
 ## Atualização nativa de 24/11/2026
 
 A tag `gpl-source-2026-11-24-pipeline-recovery` acrescenta a proteção para a

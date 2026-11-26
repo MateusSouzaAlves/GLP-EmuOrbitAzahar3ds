@@ -13,7 +13,10 @@ param(
     [ValidateRange(1,64)][int] $BuildParallelism = 2,
     [switch] $UpdateCompatibilityCandidate,
     [switch] $PreviousDisplayBaseline,
-    [switch] $PreviousPipelineBaseline
+    [switch] $PreviousPipelineBaseline,
+    [switch] $PreviousDlpBaseline,
+    [switch] $PreviousWorkerStopBaseline,
+    [switch] $PreviousFenceWaitBaseline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -103,6 +106,74 @@ if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -
     }
     $patches += $pipelinePatch
     $activeArtifact = $pipelineArtifact
+}
+# The DLP shutdown fix is the normal recipe; -PreviousDlpBaseline rebuilds the exact pipeline pin.
+if ($PreviousDlpBaseline -and ($UpdateCompatibilityCandidate -or $PreviousDisplayBaseline -or $PreviousPipelineBaseline)) {
+    throw 'Choose one pinned reference recipe'
+}
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -not $PreviousPipelineBaseline -and
+        -not $PreviousDlpBaseline) {
+    $dlpArtifact = $manifest.dlpShutdownRecoveryCore
+    if ($null -eq $dlpArtifact -or $dlpArtifact.status -ne 'PINNED_RELEASE_CANDIDATE' -or
+        $dlpArtifact.baseReference -ne 'vulkanPipelineRecoveryCore' -or
+        $dlpArtifact.baselineStrippedSha256 -ne $activeArtifact.strippedSha256 -or
+        @($dlpArtifact.patches).Count -ne 1 -or $dlpArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-dlp-shutdown-workers.patch') {
+        throw 'Unexpected DLP shutdown recipe; never apply an arbitrary patch or relax a pin'
+    }
+    $dlpPatch = Join-Path $projectRoot $dlpArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $dlpPatch).Hash.ToLowerInvariant() -ne
+            $dlpArtifact.patchSha256) {
+        throw 'DLP shutdown patch differs from its exact source pin'
+    }
+    $patches += $dlpPatch
+    $activeArtifact = $dlpArtifact
+}
+# The worker-stop fix is the normal recipe; -PreviousWorkerStopBaseline rebuilds the exact DLP pin.
+if ($PreviousWorkerStopBaseline -and ($UpdateCompatibilityCandidate -or $PreviousDisplayBaseline -or
+        $PreviousPipelineBaseline -or $PreviousDlpBaseline)) {
+    throw 'Choose one pinned reference recipe'
+}
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -not $PreviousPipelineBaseline -and
+        -not $PreviousDlpBaseline -and -not $PreviousWorkerStopBaseline) {
+    $workerArtifact = $manifest.workerStopRecoveryCore
+    if ($null -eq $workerArtifact -or $workerArtifact.status -ne 'PINNED_RELEASE_CANDIDATE' -or
+        $workerArtifact.baseReference -ne 'dlpShutdownRecoveryCore' -or
+        $workerArtifact.baselineStrippedSha256 -ne $activeArtifact.strippedSha256 -or
+        @($workerArtifact.patches).Count -ne 1 -or $workerArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-worker-stop-wakeup.patch') {
+        throw 'Unexpected worker-stop recipe; never apply an arbitrary patch or relax a pin'
+    }
+    $workerPatch = Join-Path $projectRoot $workerArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $workerPatch).Hash.ToLowerInvariant() -ne
+            $workerArtifact.patchSha256) {
+        throw 'Worker-stop patch differs from its exact source pin'
+    }
+    $patches += $workerPatch
+    $activeArtifact = $workerArtifact
+}
+# The fence-wait fix is the normal recipe; -PreviousFenceWaitBaseline rebuilds the exact worker-stop pin.
+if ($PreviousFenceWaitBaseline -and ($UpdateCompatibilityCandidate -or $PreviousDisplayBaseline -or
+        $PreviousPipelineBaseline -or $PreviousDlpBaseline -or $PreviousWorkerStopBaseline)) {
+    throw 'Choose one pinned reference recipe'
+}
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -not $PreviousPipelineBaseline -and
+        -not $PreviousDlpBaseline -and -not $PreviousWorkerStopBaseline -and -not $PreviousFenceWaitBaseline) {
+    $fenceArtifact = $manifest.vulkanFenceWaitRecoveryCore
+    if ($null -eq $fenceArtifact -or $fenceArtifact.status -ne 'PINNED_RELEASE_CANDIDATE' -or
+        $fenceArtifact.baseReference -ne 'workerStopRecoveryCore' -or
+        $fenceArtifact.baselineStrippedSha256 -ne $activeArtifact.strippedSha256 -or
+        @($fenceArtifact.patches).Count -ne 1 -or $fenceArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-vulkan-fence-wait-recovery.patch') {
+        throw 'Unexpected fence-wait recipe; never apply an arbitrary patch or relax a pin'
+    }
+    $fencePatch = Join-Path $projectRoot $fenceArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $fencePatch).Hash.ToLowerInvariant() -ne
+            $fenceArtifact.patchSha256) {
+        throw 'Fence-wait patch differs from its exact source pin'
+    }
+    $patches += $fencePatch
+    $activeArtifact = $fenceArtifact
 }
 $hardeningScript = (Resolve-Path -LiteralPath (Join-Path $projectRoot `
     'nintendo3dscore\src\main\cpp\azahar_hardening.cmake')).Path.Replace('\', '/')

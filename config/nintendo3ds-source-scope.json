@@ -133,6 +133,75 @@
     "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
     "binaryCommitted": false
   },
+  "dlpShutdownRecoveryCore": {
+    "debugPathsNormalized": true,
+    "status": "PINNED_RELEASE_CANDIDATE",
+    "completedOn": "2026-11-25",
+    "baseReference": "vulkanPipelineRecoveryCore",
+    "baselineStrippedSha256": "239a490f6bec6d22dcd7f360c96fb0da5f809e1402f5b8573578390366408309",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-dlp-shutdown-workers.patch"
+    ],
+    "patchSha256": "36e4b24320fc7e3d023d097347e6d39cdded7a4b318b735f9301a84bdf7af746",
+    "strippedBytes": 23161632,
+    "strippedSha256": "0299b6775c59bd4a9b6403f2476ea267aaec8741aec2e68b63ed8ccbba413cb6",
+    "unstrippedBytes": 404621544,
+    "unstrippedSha256": "d09be3af6d71e04fac6c7fbc40dbf0bdc93eba2954b211e7d756c4c59911f76f",
+    "canonicalWorkPaths": {
+      "source": "D:/EmuOrbitNative/n3ds-20261120/source",
+      "build": "D:/EmuOrbitNative/n3ds-20261120/build-baseline",
+      "ndk": "D:/EmuOrbitNative/n3ds-tools/android-ndk-r27d",
+      "reason": "ThinLTO promoted-local symbol suffixes depend on absolute work paths and enter the GNU Build ID"
+    },
+    "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
+    "binaryCommitted": false
+  },
+  "workerStopRecoveryCore": {
+    "debugPathsNormalized": true,
+    "status": "PINNED_RELEASE_CANDIDATE",
+    "completedOn": "2026-11-26",
+    "baseReference": "dlpShutdownRecoveryCore",
+    "baselineStrippedSha256": "0299b6775c59bd4a9b6403f2476ea267aaec8741aec2e68b63ed8ccbba413cb6",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-worker-stop-wakeup.patch"
+    ],
+    "patchSha256": "fb4a504d536457474b0510b5ffe98539cfdb0dbe656e3337974d106bca884ac1",
+    "strippedBytes": 23161024,
+    "strippedSha256": "03ad5014a4aceec2058c807d9613960f017f66f393f8883e86c9fe765f2b77e7",
+    "unstrippedBytes": 404614728,
+    "unstrippedSha256": "913389ec0e66b06a82c9ff43459fb5207087e6c6207d983191e15e4f1c721b55",
+    "canonicalWorkPaths": {
+      "source": "D:/EmuOrbitNative/n3ds-20261120/source",
+      "build": "D:/EmuOrbitNative/n3ds-20261120/build-baseline",
+      "ndk": "D:/EmuOrbitNative/n3ds-tools/android-ndk-r27d",
+      "reason": "ThinLTO promoted-local symbol suffixes depend on absolute work paths and enter the GNU Build ID"
+    },
+    "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
+    "binaryCommitted": false
+  },
+  "vulkanFenceWaitRecoveryCore": {
+    "debugPathsNormalized": true,
+    "status": "PINNED_RELEASE_CANDIDATE",
+    "completedOn": "2026-11-26",
+    "baseReference": "workerStopRecoveryCore",
+    "baselineStrippedSha256": "03ad5014a4aceec2058c807d9613960f017f66f393f8883e86c9fe765f2b77e7",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-vulkan-fence-wait-recovery.patch"
+    ],
+    "patchSha256": "4ce9bd8ad8ffe6de20c50d92fc3a6c1b2b5c6f80f72081234a5317eba315f325",
+    "strippedBytes": 23163528,
+    "strippedSha256": "a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd",
+    "unstrippedBytes": 404616816,
+    "unstrippedSha256": "2ef48e7d0f4a1f469cc16001110d4bdb1f4028b719367b02946fb93127016531",
+    "canonicalWorkPaths": {
+      "source": "D:/EmuOrbitNative/n3ds-20261120/source",
+      "build": "D:/EmuOrbitNative/n3ds-20261120/build-baseline",
+      "ndk": "D:/EmuOrbitNative/n3ds-tools/android-ndk-r27d",
+      "reason": "ThinLTO promoted-local symbol suffixes depend on absolute work paths and enter the GNU Build ID"
+    },
+    "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
+    "binaryCommitted": false
+  },
   "n3ds09Decision": {
     "status": "DONE",
     "completedOn": "2026-09-12",
@@ -1285,7 +1354,7 @@
   ],
   "publication": {
     "publicRepository": "https://github.com/MateusSouzaAlves/GLP-EmuOrbitAzahar3ds",
-    "publicSourceTag": "gpl-source-2026-11-24-pipeline-recovery",
-    "publicSourceCommit": "Resolve immutable snapshot tag; native renderer pipeline delta only; no private host completeness claim"
+    "publicSourceTag": "gpl-source-2026-11-26-shutdown-recovery",
+    "publicSourceCommit": "Resolve immutable snapshot tag; native shutdown delta only; no private host completeness claim"
   }
 }

@@ -1,0 +1,47 @@
+diff --git a/src/citra_libretro/libretro_vk.cpp b/src/citra_libretro/libretro_vk.cpp
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -841,6 +841,8 @@ void MasterSemaphoreLibRetro::SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore
+ 
+ void MasterSemaphoreLibRetro::WaitThread(std::stop_token token) {
+     const vk::Device device{instance.GetDevice()};
++    // EmuOrbit: set once a fence call has failed (typically a lost device while the game closes).
++    bool device_failed = false;
+ 
+     while (!token.stop_requested()) {
+         vk::Fence fence;
+@@ -858,14 +860,28 @@ void MasterSemaphoreLibRetro::WaitThread(std::stop_token token) {
+         }
+ 
+         // Wait for fence (blocks only this background thread)
+-        const vk::Result result = device.waitForFences(fence, true, UINT64_MAX);
+-        if (result != vk::Result::eSuccess) {
+-            LOG_ERROR(Render_Vulkan, "Fence wait failed: {}", vk::to_string(result));
++        // EmuOrbit: Vulkan-Hpp throws vk::SystemError for any failed call. Uncaught on this thread
++        // it aborted the process during retro_unload_game (Scheduler::Finish waits here). Log the
++        // VkResult, treat the submission as finished so Wait() returns, and stop calling the device.
++        if (!device_failed) {
++            try {
++                const vk::Result result = device.waitForFences(fence, true, UINT64_MAX);
++                if (result != vk::Result::eSuccess) {
++                    LOG_ERROR(Render_Vulkan, "Fence wait failed: {}", vk::to_string(result));
++                }
++
++                // Reset fence and return to pool
++                device.resetFences(fence);
++            } catch (const vk::SystemError& err) {
++                device_failed = true;
++                const auto code = static_cast<vk::Result>(err.code().value());
++                LOG_CRITICAL(Render_Vulkan,
++                             "Fence wait failed with VkResult {} ({}); finishing pending GPU work "
++                             "without the device",
++                             err.code().value(), vk::to_string(code));
++            }
+         }
+ 
+-        // Reset fence and return to pool
+-        device.resetFences(fence);
+-
+         // Update GPU tick - signals main thread's Wait()
+         gpu_tick.store(signal_value, std::memory_order_release);
+ 

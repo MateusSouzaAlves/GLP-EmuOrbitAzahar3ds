@@ -69,5 +69,29 @@
     "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-pipeline-unavailable.patch",
     "patchSha256": "fe54b759963b2f0f92d5393b502782e00d68928be32c6104a7ddf4e09ef6aab3",
     "sourceNoticeReference": "Immutable source tag identifies this native derivation. Complete private host remains outside this component snapshot; final application notices bind the final source commit separately."
+  },
+  "nativeShutdownRecovery": {
+    "sourceTag": "gpl-source-2026-11-26-shutdown-recovery",
+    "scope": "Shutdown-only recovery on top of the pipeline recovery: Download Play connection workers stop before services are released, stopped worker threads cannot miss the stop wakeup, and a failed Vulkan fence wait finishes pending work instead of aborting. Same Azahar revision, save schema and shader cache version; source/build record only, no whole-app or affected-device qualification.",
+    "expectedBinary": {
+      "bytes": 23163528,
+      "sha256": "a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd"
+    },
+    "priorBinarySha256": "239a490f6bec6d22dcd7f360c96fb0da5f809e1402f5b8573578390366408309",
+    "patches": [
+      {
+        "path": "nintendo3dscore/patches/azahar-2126.0-dlp-shutdown-workers.patch",
+        "sha256": "36e4b24320fc7e3d023d097347e6d39cdded7a4b318b735f9301a84bdf7af746"
+      },
+      {
+        "path": "nintendo3dscore/patches/azahar-2126.0-worker-stop-wakeup.patch",
+        "sha256": "fb4a504d536457474b0510b5ffe98539cfdb0dbe656e3337974d106bca884ac1"
+      },
+      {
+        "path": "nintendo3dscore/patches/azahar-2126.0-vulkan-fence-wait-recovery.patch",
+        "sha256": "4ce9bd8ad8ffe6de20c50d92fc3a6c1b2b5c6f80f72081234a5317eba315f325"
+      }
+    ],
+    "sourceNoticeReference": "Immutable source tag identifies this native derivation. Complete private host remains outside this component snapshot; final application notices bind the final source commit separately."
   }
 }
