@@ -162,3 +162,7 @@ host-source substitutes. See SOURCE_REFRESH.md and releases/component-source-202
 The `component-source-0.3.27-2026-10-24` snapshot accepts the existing `n3ds-archive-v1` game identity in settings/launch and virtual control profiles. It preserves the earlier source snapshots and the pinned native core. It is a component-source publication, not confirmation of Play availability or a legal conclusion for the combined application.
 
 Verify this checkout with `python -B scripts/verify-source-snapshot.py`. To verify an older source snapshot, first check out its preserved tag.
+
+## Vulkan fence lifetime
+
+The `gpl-source-2026-11-27-fence-lifetime` snapshot updates the pinned Azahar recipe. A failed reset retires the completed fence and a failed wait keeps the submission pending until completion or device loss. Once a loss is reported, the core stops Vulkan submissions and releases its fences without advancing the completed tick. The earlier source tags continue to identify their original cores.

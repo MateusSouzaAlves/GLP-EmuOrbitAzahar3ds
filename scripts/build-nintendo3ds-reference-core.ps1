@@ -16,7 +16,8 @@ param(
     [switch] $PreviousPipelineBaseline,
     [switch] $PreviousDlpBaseline,
     [switch] $PreviousWorkerStopBaseline,
-    [switch] $PreviousFenceWaitBaseline
+    [switch] $PreviousFenceWaitBaseline,
+    [switch] $PreviousFenceLifetimeBaseline
 )
 
 $ErrorActionPreference = 'Stop'
@@ -174,6 +175,31 @@ if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -
     }
     $patches += $fencePatch
     $activeArtifact = $fenceArtifact
+}
+# Reproduce the previous distributed core explicitly, with its recipe intact.
+if ($PreviousFenceLifetimeBaseline -and ($UpdateCompatibilityCandidate -or $PreviousDisplayBaseline -or
+        $PreviousPipelineBaseline -or $PreviousDlpBaseline -or $PreviousWorkerStopBaseline -or
+        $PreviousFenceWaitBaseline)) {
+    throw 'Choose one pinned reference recipe'
+}
+if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -not $PreviousPipelineBaseline -and
+        -not $PreviousDlpBaseline -and -not $PreviousWorkerStopBaseline -and -not $PreviousFenceWaitBaseline -and
+        -not $PreviousFenceLifetimeBaseline) {
+    $lifetimeArtifact = $manifest.vulkanFenceLifetimeCore
+    if ($null -eq $lifetimeArtifact -or $lifetimeArtifact.status -ne 'PINNED_RELEASE_CANDIDATE' -or
+        $lifetimeArtifact.baseReference -ne 'vulkanFenceWaitRecoveryCore' -or
+        $lifetimeArtifact.baselineStrippedSha256 -ne $activeArtifact.strippedSha256 -or
+        @($lifetimeArtifact.patches).Count -ne 1 -or $lifetimeArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-vulkan-fence-lifetime.patch') {
+        throw 'Unexpected fence lifetime recipe; never apply an arbitrary patch or relax a pin'
+    }
+    $lifetimePatch = Join-Path $projectRoot $lifetimeArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $lifetimePatch).Hash.ToLowerInvariant() -ne
+            $lifetimeArtifact.patchSha256) {
+        throw 'Fence lifetime patch differs from its exact source pin'
+    }
+    $patches += $lifetimePatch
+    $activeArtifact = $lifetimeArtifact
 }
 $hardeningScript = (Resolve-Path -LiteralPath (Join-Path $projectRoot `
     'nintendo3dscore\src\main\cpp\azahar_hardening.cmake')).Path.Replace('\', '/')

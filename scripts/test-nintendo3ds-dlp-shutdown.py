@@ -141,7 +141,7 @@ def main(args):
     # The private tree records the stored binary; the public component source records only the recipe pin.
     expected = {'baseline': BASELINE_SHA256,
                 'candidate': (scope.get('pinnedBinaryStorage') or {}).get('sha256')
-                or scope['vulkanFenceWaitRecoveryCore']['strippedSha256']}
+                or scope.get('vulkanFenceLifetimeCore', scope['vulkanFenceWaitRecoveryCore'])['strippedSha256']}
     for variant, path in cores.items():
         if sha256(path) != expected[variant]:
             raise SystemExit(f'{variant} core identity differs from the pinned value')

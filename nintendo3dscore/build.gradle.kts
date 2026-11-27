@@ -19,13 +19,13 @@ val baselineCoreSha256 =
 val coreSourceScope = JsonSlurper().parse(
     rootProject.file("config/nintendo3ds-source-scope.json")
 ) as Map<*, *>
-val recoveryCoreBuild = coreSourceScope["vulkanFenceWaitRecoveryCore"] as? Map<*, *>
+val recoveryCoreBuild = coreSourceScope["vulkanFenceLifetimeCore"] as? Map<*, *>
 val expectedCoreBytes = (recoveryCoreBuild?.get("strippedBytes") as? Number)?.toLong()
     ?: baselineCoreBytes
 val expectedCoreSha256 = recoveryCoreBuild?.get("strippedSha256") as? String
     ?: baselineCoreSha256
-check(expectedCoreBytes == 23_163_528L && expectedCoreSha256 ==
-    "a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd") {
+check(expectedCoreBytes == 23_161_160L && expectedCoreSha256 ==
+    "2416211f8def31402aa6858a8e0f2d99a99ffe8455805a980e676095e69b8be7") {
     "Invalid pinned Nintendo 3DS recovery core identity"
 }
 check(recoveryCoreBuild == null || recoveryCoreBuild["status"] == "PINNED_RELEASE_CANDIDATE") {

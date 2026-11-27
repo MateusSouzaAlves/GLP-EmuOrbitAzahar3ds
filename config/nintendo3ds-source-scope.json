@@ -1354,7 +1354,30 @@
   ],
   "publication": {
     "publicRepository": "https://github.com/MateusSouzaAlves/GLP-EmuOrbitAzahar3ds",
-    "publicSourceTag": "gpl-source-2026-11-26-shutdown-recovery",
-    "publicSourceCommit": "Resolve immutable snapshot tag; native shutdown delta only; no private host completeness claim"
+    "publicSourceTag": "gpl-source-2026-11-27-fence-lifetime",
+    "publicSourceCommit": "Resolve immutable snapshot tag; Vulkan fence and device-loss delta"
+  },
+  "vulkanFenceLifetimeCore": {
+    "debugPathsNormalized": true,
+    "status": "PINNED_RELEASE_CANDIDATE",
+    "completedOn": "2026-11-27",
+    "baseReference": "vulkanFenceWaitRecoveryCore",
+    "baselineStrippedSha256": "a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-vulkan-fence-lifetime.patch"
+    ],
+    "patchSha256": "99e02ade466efe0a11204258caa58aaf031a35333bdc90c410f8ab037acecb3c",
+    "strippedBytes": 23161160,
+    "strippedSha256": "2416211f8def31402aa6858a8e0f2d99a99ffe8455805a980e676095e69b8be7",
+    "unstrippedBytes": 404609104,
+    "unstrippedSha256": "0708a64ec7060d0b752c861a62dc8e3f077e505a2d5bb804e640857cba56007b",
+    "canonicalWorkPaths": {
+      "source": "D:/EmuOrbitNative/n3ds-20261120/source",
+      "build": "D:/EmuOrbitNative/n3ds-20261120/build-baseline",
+      "ndk": "D:/EmuOrbitNative/n3ds-tools/android-ndk-r27d",
+      "reason": "ThinLTO promoted-local symbol suffixes depend on absolute work paths and enter the GNU Build ID"
+    },
+    "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
+    "binaryCommitted": true
   }
 }

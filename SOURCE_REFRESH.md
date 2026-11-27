@@ -49,3 +49,9 @@ harness sources and matching compliance records were added on top of the
 full Android host boundary remain intact. The fixed core was rebuilt from a clean
 build directory at the recorded canonical paths and matched its pinned SHA-256;
 driver, save and device checks are separate.
+
+## 2026-11-27 — gpl-source-2026-11-27-fence-lifetime
+
+- Previous source revision `139cb93b7061baeca4a52b012b71d4092711597b`.
+- Patched core `2416211f8def31402aa6858a8e0f2d99a99ffe8455805a980e676095e69b8be7`, 23,161,160 bytes.
+- ARM64 fence lifetime probe includes reset failure, transient wait failure and device loss.

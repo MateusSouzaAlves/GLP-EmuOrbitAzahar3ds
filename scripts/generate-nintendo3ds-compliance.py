@@ -50,9 +50,11 @@ def generate_sbom(manifest: dict) -> dict:
     )
     audit = manifest["upstreamAudit"]
     build = manifest["referenceBuild"]
-    artifact = manifest.get("vulkanFenceWaitRecoveryCore", manifest.get("workerStopRecoveryCore", manifest.get("dlpShutdownRecoveryCore", manifest.get(
-        "vulkanPipelineRecoveryCore",
-        manifest.get("vulkanDisplayRecoveryCore", manifest.get("playQualityRecoveryCore", build))))))
+    artifact = next((manifest[name] for name in (
+        "vulkanFenceLifetimeCore", "vulkanFenceWaitRecoveryCore", "workerStopRecoveryCore",
+        "dlpShutdownRecoveryCore", "vulkanPipelineRecoveryCore", "vulkanDisplayRecoveryCore",
+        "playQualityRecoveryCore",
+    ) if name in manifest), build)
     root_ref = f"pkg:generic/azahar-libretro@{upstream['commit']}"
     components = []
     dependency_refs = []

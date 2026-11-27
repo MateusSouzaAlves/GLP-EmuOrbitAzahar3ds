@@ -1,0 +1,273 @@
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -277,8 +277,16 @@
+     }
+ #endif
+ 
+-    while (!emu_instance->emu_window->HasSubmittedFrame()) {
+-        auto result = Core::System::GetInstance().RunLoop();
++    const bool using_vulkan = Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan;
++    while ((!using_vulkan || !Vulkan::LibRetroDeviceLost()) &&
++           !emu_instance->emu_window->HasSubmittedFrame()) {
++        Core::System::ResultStatus result;
++        try {
++            result = Core::System::GetInstance().RunLoop();
++        } catch (const vk::DeviceLostError& err) {
++            LOG_ERROR(Frontend, "Vulkan device lost while running the game: {}", err.what());
++            return;
++        }
+ 
+         if (result != Core::System::ResultStatus::Success) {
+             std::string errorContent = Core::System::GetInstance().GetStatusDetails();
+diff --git a/src/citra_libretro/libretro_vk.cpp b/src/citra_libretro/libretro_vk.cpp
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the license.txt file included.
+ 
+ #include <algorithm>
++#include <chrono>
+ #include <memory>
+ #include <stdexcept>
+ #include <vector>
+@@ -20,6 +21,7 @@
+ #include <vk_mem_alloc.h>
+ 
+ static const struct retro_hw_render_interface_vulkan* vulkan_intf;
++static std::atomic<bool> libretro_device_lost{false};
+ 
+ namespace LibRetro {
+ 
+@@ -236,6 +238,10 @@
+ 
+ namespace Vulkan {
+ 
++bool LibRetroDeviceLost() noexcept {
++    return libretro_device_lost.load(std::memory_order_acquire);
++}
++
+ std::shared_ptr<Common::DynamicLibrary> OpenLibrary(
+     [[maybe_unused]] Frontend::GraphicsContext* context) {
+     // the frontend takes care of this, we'll get the instance later
+@@ -385,8 +391,14 @@
+     LOG_DEBUG(Render_Vulkan, "Destroying LibRetro PresentWindow");
+ 
+     // Wait for any pending operations
+-    WaitPresent();
+-    device.waitIdle();
++    if (!LibRetroDeviceLost()) {
++        try {
++            WaitPresent();
++            device.waitIdle();
++        } catch (const vk::DeviceLostError& err) {
++            LOG_ERROR(Render_Vulkan, "Device lost while closing the presentation window: {}", err.what());
++        }
++    }
+ 
+     // Destroy frame resources
+     DestroyFrameResources();
+@@ -749,6 +761,7 @@
+ constexpr u64 FENCE_RESERVE = 8;
+ 
+ MasterSemaphoreLibRetro::MasterSemaphoreLibRetro(const Instance& instance_) : instance{instance_} {
++    libretro_device_lost.store(false, std::memory_order_release);
+     const vk::Device device{instance.GetDevice()};
+     // Pre-allocate fence pool
+     for (u64 i = 0; i < FENCE_RESERVE; i++) {
+@@ -774,17 +787,29 @@
+     for (const auto& fence : free_queue) {
+         device.destroyFence(fence);
+     }
++    // The renderer has drained the device, or the lost device can no longer use its fences.
++    while (!wait_queue.empty()) {
++        device.destroyFence(wait_queue.front().first);
++        wait_queue.pop();
++    }
+ }
+ 
+ void MasterSemaphoreLibRetro::Refresh() {}
+ 
+ void MasterSemaphoreLibRetro::Wait(u64 tick) {
+     std::unique_lock lock{free_mutex};
+-    free_cv.wait(lock, [this, tick] { return gpu_tick.load(std::memory_order_relaxed) >= tick; });
++    free_cv.wait(lock, [this, tick] {
++        return gpu_tick.load(std::memory_order_acquire) >= tick || LibRetroDeviceLost();
++    });
+ }
+ 
+ void MasterSemaphoreLibRetro::SubmitWork(vk::CommandBuffer cmdbuf, vk::Semaphore wait,
+                                          vk::Semaphore signal, u64 signal_value) {
++    // Serialize publication of device loss with submissions and fence ownership.
++    const std::scoped_lock submission_lock{free_mutex};
++    if (LibRetroDeviceLost()) {
++        return;
++    }
+     if (!vulkan_intf) {
+         LOG_ERROR(Render_Vulkan, "LibRetro Vulkan interface not available for command submission");
+         return;
+@@ -823,7 +848,11 @@
+         if (vulkan_intf->unlock_queue) {
+             vulkan_intf->unlock_queue(vulkan_intf->handle);
+         }
+-        UNREACHABLE_MSG("Device lost during submit: {}", err.what());
++        LOG_ERROR(Render_Vulkan, "Device lost during submit: {}", err.what());
++        libretro_device_lost.store(true, std::memory_order_release);
++        free_cv.notify_all();
++        instance.GetDevice().destroyFence(fence);
++        return;
+     } catch (...) {
+         if (vulkan_intf->unlock_queue) {
+             vulkan_intf->unlock_queue(vulkan_intf->handle);
+@@ -841,8 +870,6 @@
+ 
+ void MasterSemaphoreLibRetro::WaitThread(std::stop_token token) {
+     const vk::Device device{instance.GetDevice()};
+-    // EmuOrbit: set once a fence call has failed (typically a lost device while the game closes).
+-    bool device_failed = false;
+ 
+     while (!token.stop_requested()) {
+         vk::Fence fence;
+@@ -859,43 +886,49 @@
+             wait_queue.pop();
+         }
+ 
+-        // Wait for fence (blocks only this background thread)
+-        // EmuOrbit: Vulkan-Hpp throws vk::SystemError for any failed call. Uncaught on this thread
+-        // it aborted the process during retro_unload_game (Scheduler::Finish waits here). Log the
+-        // VkResult, treat the submission as finished so Wait() returns, and stop calling the device.
+-        if (!device_failed) {
++        // Only a successful wait proves completion. Transient failures keep the fence owned
++        // by this submission until it completes or the device is known to be lost.
++        bool logged_wait_failure = false;
++        bool completed = false;
++        while (!LibRetroDeviceLost() && !completed) {
+             try {
+-                const vk::Result result = device.waitForFences(fence, true, UINT64_MAX);
+-                if (result != vk::Result::eSuccess) {
+-                    LOG_ERROR(Render_Vulkan, "Fence wait failed: {}", vk::to_string(result));
++                completed = device.waitForFences(fence, true, UINT64_MAX) == vk::Result::eSuccess;
++            } catch (const vk::DeviceLostError& err) {
++                const std::scoped_lock lock{free_mutex};
++                LOG_ERROR(Render_Vulkan, "Device lost while waiting for a fence: {}", err.what());
++                libretro_device_lost.store(true, std::memory_order_release);
++                free_cv.notify_all();
++            } catch (const vk::SystemError& err) {
++                if (!logged_wait_failure) {
++                    LOG_ERROR(Render_Vulkan, "Fence wait failed; retrying: {}", err.what());
++                    logged_wait_failure = true;
+                 }
+-
+-                // Reset fence and return to pool
+-                device.resetFences(fence);
+-            } catch (const vk::SystemError& err) {
+-                device_failed = true;
+-                const auto code = static_cast<vk::Result>(err.code().value());
+-                LOG_CRITICAL(Render_Vulkan,
+-                             "Fence wait failed with VkResult {} ({}); finishing pending GPU work "
+-                             "without the device",
+-                             err.code().value(), vk::to_string(code));
+             }
+-        }
+-
+-        // Update GPU tick - signals main thread's Wait()
++            if (!completed && !LibRetroDeviceLost()) {
++                std::this_thread::sleep_for(std::chrono::milliseconds(10));
++            }
++        }
++
++        const std::scoped_lock lock{free_mutex};
++        if (LibRetroDeviceLost()) {
++            device.destroyFence(fence);
++            return;
++        }
++
++        try {
++            device.resetFences(fence);
++            free_queue.push_back(fence);
++        } catch (const vk::SystemError& err) {
++            // The wait succeeded, so this fence can be destroyed. It may still be signaled.
++            LOG_ERROR(Render_Vulkan, "Fence reset failed; discarding completed fence: {}", err.what());
++            device.destroyFence(fence);
++        }
+         gpu_tick.store(signal_value, std::memory_order_release);
+-
+-        // Return fence to pool
+-        {
+-            std::scoped_lock lock{free_mutex};
+-            free_queue.push_back(fence);
+-            free_cv.notify_all();
+-        }
++        free_cv.notify_all();
+     }
+ }
+ 
+ vk::Fence MasterSemaphoreLibRetro::GetFreeFence() {
+-    std::scoped_lock lock{free_mutex};
+     if (free_queue.empty()) {
+         // Pool exhausted - create new fence
+         return instance.GetDevice().createFence({});
+diff --git a/src/citra_libretro/libretro_vk.h b/src/citra_libretro/libretro_vk.h
+--- a/src/citra_libretro/libretro_vk.h
++++ b/src/citra_libretro/libretro_vk.h
+@@ -83,6 +83,7 @@
+ 
+ /// Factory function for scheduler to create LibRetro MasterSemaphore
+ std::unique_ptr<MasterSemaphore> CreateLibRetroMasterSemaphore(const Instance& instance);
++bool LibRetroDeviceLost() noexcept;
+ 
+ struct Frame {
+     u32 width;
+diff --git a/src/video_core/renderer_vulkan/renderer_vulkan.cpp b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -137,9 +137,22 @@
+ 
+ RendererVulkan::~RendererVulkan() {
+     vk::Device device = instance.GetDevice();
++#ifdef HAVE_LIBRETRO
++    try {
++        scheduler.Finish();
++        if (!LibRetroDeviceLost()) {
++            main_present_window.WaitPresent();
++            device.waitIdle();
++        }
++    } catch (const vk::DeviceLostError& err) {
++        LOG_ERROR(Render_Vulkan, "Device lost while closing the renderer: {}", err.what());
++    }
++    scheduler.WaitWorker();
++#else
+     scheduler.Finish();
+     main_present_window.WaitPresent();
+     device.waitIdle();
++#endif
+ 
+     device.destroyShaderModule(present_vertex_shader);
+     for (u32 i = 0; i < PRESENT_PIPELINES; i++) {
+diff --git a/src/video_core/renderer_vulkan/vk_scheduler.cpp b/src/video_core/renderer_vulkan/vk_scheduler.cpp
+--- a/src/video_core/renderer_vulkan/vk_scheduler.cpp
++++ b/src/video_core/renderer_vulkan/vk_scheduler.cpp
+@@ -37,6 +37,9 @@
+     auto command = first;
+     while (command != nullptr) {
+         auto next = command->GetNext();
++#ifdef HAVE_LIBRETRO
++        if (!LibRetroDeviceLost())
++#endif
+         command->Execute(cmdbuf);
+         command->~Command();
+         command = next;
+@@ -163,7 +166,12 @@
+             work->ExecuteAll(current_cmdbuf);
+ 
+             // If the chunk was a submission, reallocate the command buffer.
+-            if (has_submit) {
++#ifdef HAVE_LIBRETRO
++            const bool device_available = !LibRetroDeviceLost();
++#else
++            constexpr bool device_available = true;
++#endif
++            if (has_submit && device_available) {
+                 AllocateWorkerCommandBuffers();
+             }
+         }

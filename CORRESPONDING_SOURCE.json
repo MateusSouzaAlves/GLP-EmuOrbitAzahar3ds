@@ -93,5 +93,16 @@
       }
     ],
     "sourceNoticeReference": "Immutable source tag identifies this native derivation. Complete private host remains outside this component snapshot; final application notices bind the final source commit separately."
+  },
+  "nativeFenceLifetime": {
+    "sourceTag": "gpl-source-2026-11-27-fence-lifetime",
+    "scope": "Retire completed fences if reset fails; wait for genuine completion and stop submissions after device loss. Native patch on top of the 26 November shutdown snapshot.",
+    "expectedBinary": {
+      "bytes": 23161160,
+      "sha256": "2416211f8def31402aa6858a8e0f2d99a99ffe8455805a980e676095e69b8be7"
+    },
+    "priorBinarySha256": "a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd",
+    "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-fence-lifetime.patch",
+    "patchSha256": "99e02ade466efe0a11204258caa58aaf031a35333bdc90c410f8ab037acecb3c"
   }
 }
