@@ -1379,5 +1379,16 @@
     },
     "distributionGate": "NORMAL_RELEASE_NATIVE_COMPATIBILITY_AND_CORRESPONDING_SOURCE",
     "binaryCommitted": true
+  },
+  "vulkanShaderCacheRecoveryCandidate": {
+    "status": "LOCAL_VALIDATION_CANDIDATE",
+    "baseReference": "vulkanFenceLifetimeCore",
+    "patches": [
+      "nintendo3dscore/patches/azahar-2126.0-vulkan-cache-recovery.patch"
+    ],
+    "patchSha256": "9997817266ae1f9d322c22410adec961619169fa8a2a606d67f83a09d98fa6a1",
+    "strippedBytes": 23163072,
+    "strippedSha256": "d9b78c41c4257386085a7423c409849c01a1a8266cf5e0d90bd16735294b9664",
+    "binaryCommitted": false
   }
 }

@@ -104,5 +104,15 @@
     "priorBinarySha256": "a1b8f741c74102bbc1272e78b260194654cafcc1f354f284b09411f597ba0afd",
     "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-fence-lifetime.patch",
     "patchSha256": "99e02ade466efe0a11204258caa58aaf031a35333bdc90c410f8ab037acecb3c"
+  },
+  "vulkanShaderCacheRecoverySource": {
+    "sourceTag": "gpl-source-2026-11-29-vulkan-cache-recovery",
+    "priorSourceCommit": "9dd18e4be133def3e1f9414218fd7af532ea212b",
+    "patch": "nintendo3dscore/patches/azahar-2126.0-vulkan-cache-recovery.patch",
+    "patchSha256": "9997817266ae1f9d322c22410adec961619169fa8a2a606d67f83a09d98fa6a1",
+    "strippedBytes": 23163072,
+    "strippedSha256": "d9b78c41c4257386085a7423c409849c01a1a8266cf5e0d90bd16735294b9664",
+    "recipe": "scripts/build-nintendo3ds-reference-core.ps1 -VulkanCacheRecoveryCandidate",
+    "scope": "Azahar native shader cache reader and Vulkan driver cache persistence"
   }
 }

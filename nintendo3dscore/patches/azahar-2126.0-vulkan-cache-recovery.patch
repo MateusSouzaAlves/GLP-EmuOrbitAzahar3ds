@@ -1,0 +1,270 @@
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
+ 
++#include <new>
+ #include <boost/container/static_vector.hpp>
+ 
+ #include "common/common_paths.h"
+@@ -284,17 +285,35 @@
+     const auto cache_file_path =
+         fmt::format("{}{:016X}-{:X}{:X}.bin", cache_dir, program_id, vendor_id, device_id);
+ 
+-    FileUtil::IOFile cache_file{cache_file_path, "wb"};
++    const vk::Device device = instance.GetDevice();
++    std::vector<u8> cache_data;
++    try {
++        cache_data = device.getPipelineCacheData(*driver_pipeline_cache);
++    } catch (const vk::SystemError& error) {
++        LOG_WARNING(Render_Vulkan, "Unable to collect pipeline cache: {}", error.what());
++        return;
++    } catch (const std::bad_alloc&) {
++        LOG_WARNING(Render_Vulkan, "Insufficient memory to collect pipeline cache");
++        return;
++    }
++    if (!IsCacheValid(cache_data)) {
++        return;
++    }
++
++    // The cache belongs to this device/title and has one renderer owner. Stage beside the
++    // destination so closing the app during a write leaves the previous cache readable.
++    const std::string temporary = cache_file_path + ".tmp";
++    FileUtil::IOFile cache_file{temporary, "wb"};
+     if (!cache_file.IsOpen()) {
+-        LOG_ERROR(Render_Vulkan, "Unable to open pipeline cache for writing");
+-        return;
+-    }
+-
+-    const vk::Device device = instance.GetDevice();
+-    const auto cache_data = device.getPipelineCacheData(*driver_pipeline_cache);
+-    if (cache_file.WriteBytes(cache_data.data(), cache_data.size()) != cache_data.size()) {
+-        LOG_ERROR(Render_Vulkan, "Error during pipeline cache write");
+-        return;
++        LOG_WARNING(Render_Vulkan, "Unable to stage pipeline cache");
++        return;
++    }
++    const bool written = cache_file.WriteBytes(cache_data.data(), cache_data.size()) == cache_data.size();
++    const bool flushed = written && cache_file.Flush();
++    const bool closed = cache_file.Close();
++    if (!flushed || !closed || !FileUtil::Rename(temporary, cache_file_path)) {
++        FileUtil::Delete(temporary);
++        LOG_WARNING(Render_Vulkan, "Unable to replace pipeline cache; keeping the previous file");
+     }
+ }
+ 
+diff --git a/src/video_core/renderer_vulkan/vk_shader_cache_compatible_versions.h b/src/video_core/renderer_vulkan/vk_shader_cache_compatible_versions.h
+new file mode 100644
+--- /dev/null
++++ b/src/video_core/renderer_vulkan/vk_shader_cache_compatible_versions.h
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <cstdint>
++#include <string_view>
++
++namespace Vulkan::ShaderCacheCompatibility {
++
++// Match the disk field: the source MD5 in ASCII followed by zero padding.
++consteval std::array<std::uint8_t, 64> DiskHash(std::string_view md5) {
++    std::array<std::uint8_t, 64> result{};
++    std::ranges::copy(md5, result.begin());
++    return result;
++}
++
++// This transport-only migration must stop accepting the old hash if later shader sources change.
++inline constexpr auto Current = DiskHash("707dc751984a9adddd46b97223b4409c");
++inline constexpr auto Previous = DiskHash("380cf2bde1b9c0f5f62940fdc1303894");
++
++} // namespace Vulkan::ShaderCacheCompatibility
+--- a/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_shader_disk_cache.cpp
+@@ -1,6 +1,8 @@
+ // Copyright Citra Emulator Project / Azahar Emulator Project
+ // Licensed under GPLv2 or any later version
+ // Refer to the license.txt file included.
++
++#include <algorithm>
+ 
+ #include "common/common_paths.h"
+ #include "common/file_util.h"
+@@ -11,6 +13,7 @@
+ #include "video_core/renderer_vulkan/vk_instance.h"
+ #include "video_core/renderer_vulkan/vk_pipeline_cache.h"
+ #include "video_core/renderer_vulkan/vk_shader_disk_cache.h"
++#include "video_core/renderer_vulkan/vk_shader_cache_compatible_versions.h"
+ #include "video_core/renderer_vulkan/vk_shader_util.h"
+ #include "video_core/shader/generator/glsl_fs_shader_gen.h"
+ #include "video_core/shader/generator/glsl_shader_gen.h"
+@@ -276,6 +279,14 @@
+     return hash;
+ }
+ 
++// The previous EmuOrbit core generated the same shader code. This patch only
++// changes the cache transport, which also changes the generated source hash.
++static bool ShaderCacheSourceMatches(std::span<const u8> cached, std::span<const u8> active) {
++    using namespace ShaderCacheCompatibility;
++    return std::ranges::equal(cached, active) ||
++           (std::ranges::equal(active, Current) && std::ranges::equal(cached, Previous));
++}
++
+ ShaderDiskCache::CacheEntry ShaderDiskCache::CacheFile::ReadFirst() {
+     return ReadAt(0);
+ }
+@@ -317,7 +328,7 @@
+ 
+     res.header = ReadAtHeader(position);
+ 
+-    if (res.header.Valid()) {
++    if (res.header.Valid() && res.header.entry_size <= file_size - position) {
+ 
+         // We have everything validated, read the data.
+         u32 payload_size = res.header.entry_size - headers_size;
+@@ -347,7 +358,6 @@
+         file_size = 0;
+         return next_entry_id;
+     }
+-
+     if (next_entry_id != SIZE_MAX) {
+         return next_entry_id;
+     }
+@@ -357,17 +367,58 @@
+         next_entry_id = 0;
+         return next_entry_id;
+     }
+-
+-    CacheEntry::CacheEntryFooter footer{};
+-
+-    if (file.ReadAtArray(&footer, 1, file_size - sizeof(footer)) == sizeof(footer) &&
+-        footer.version == CacheEntry::CacheEntryFooter::ENTRY_VERSION) {
+-        next_entry_id = footer.entry_id + 1;
+-    } else {
++    using Header = CacheEntry::CacheEntryHeader;
++    using Footer = CacheEntry::CacheEntryFooter;
++    constexpr size_t min_entry_size = sizeof(Header) + sizeof(Footer);
++    const size_t physical_size = file_size;
++
++    // Healthy files still use an O(1) lookup. A matching header also guards against a torn
++    // record whose payload happens to end in a byte equal to the footer version.
++    Footer tail{};
++    if (physical_size >= min_entry_size &&
++        file.ReadAtArray(&tail, 1, physical_size - sizeof(tail)) == sizeof(tail) &&
++        tail.version == Footer::ENTRY_VERSION && tail.entry_size >= min_entry_size &&
++        tail.entry_size <= physical_size) {
++        const size_t start = physical_size - tail.entry_size;
++        Header header{};
++        if ((tail.entry_id == 0) == (start == 0) &&
++            file.ReadAtArray(&header, 1, start) == sizeof(header) && header.Valid() &&
++            header.entry_size == tail.entry_size) {
++            next_entry_id = tail.entry_id + 1;
++            return next_entry_id;
++        }
++    }
++
++    // A killed process can leave the last append incomplete. Recover only the contiguous
++    // prefix of framed, sequential records. The normal loader still validates their payloads.
++    constexpr size_t recovery_byte_limit = 128 * 1024 * 1024;
++    constexpr size_t recovery_entry_limit = 128 * 1024;
++    size_t position = 0;
++    size_t entries = 0;
++    if (physical_size <= recovery_byte_limit) {
++        while (physical_size - position >= min_entry_size && entries < recovery_entry_limit) {
++            Header header{};
++            Footer footer{};
++            if (file.ReadAtArray(&header, 1, position) != sizeof(header) || !header.Valid() ||
++                header.entry_size > physical_size - position ||
++                file.ReadAtArray(&footer, 1, position + header.entry_size - sizeof(footer)) !=
++                    sizeof(footer) ||
++                footer.version != Footer::ENTRY_VERSION || footer.entry_id != entries ||
++                footer.entry_size != header.entry_size) {
++                break;
++            }
++            position += header.entry_size;
++            ++entries;
++        }
++    }
++    if (!entries || entries == recovery_entry_limit) {
+         file_size = 0;
+         return SIZE_MAX;
+     }
+-
++    file_size = position;
++    next_entry_id = entries;
++    LOG_WARNING(Render_Vulkan, "Recovered {} shader cache records before an incomplete append",
++                entries);
+     return next_entry_id;
+ }
+ 
+@@ -446,17 +497,28 @@
+             curr_mode = mode;
+             return false;
+         }
++        const bool repair_tail = file.GetSize() > file_size;
+         file.Close();
+         cached_file_data_start = 0;
+         cached_file_data.clear();
+-        curr_mode = mode;
+         if (next_entry_id == SIZE_MAX) {
+-            // Cannot append if getting total items fails
+             return false;
+         }
+-
++        if (repair_tail) {
++            FileUtil::IOFile repair{filepath, "r+b"};
++            if (!repair.IsOpen() || !repair.Resize(file_size) || !repair.Close()) {
++                // Valid entries are already loaded. Leave appends disabled until the next open.
++                LOG_WARNING(Render_Vulkan, "Unable to trim the incomplete shader cache append");
++                return true;
++            }
++        }
+         file = FileUtil::IOFile(filepath, "ab");
+-        return file.IsGood();
++        if (file.IsGood()) {
++            curr_mode = mode;
++            return true;
++        }
++        // A valid cache remains useful even if its file is not writable.
++        return next_entry_id > 0;
+     }
+     case CacheOpMode::DELETE: {
+         next_entry_id = SIZE_MAX;
+@@ -482,7 +544,7 @@
+ }
+ 
+ bool ShaderDiskCache::CacheFile::ReadFromFileCached(void* dst, size_t position, size_t size) {
+-    if (!dst || position + size > file_size) {
++    if (!dst || position > file_size || size > file_size - position) {
+         return false;
+     }
+ 
+@@ -612,7 +674,7 @@
+         return false;
+     }
+ 
+-    if (file_info->source_hash != GetSourceFileCacheVersionHash()) {
++    if (!ShaderCacheSourceMatches(file_info->source_hash, GetSourceFileCacheVersionHash())) {
+         LOG_INFO(Render_Vulkan, "Cache contains old vertex program, cache needs regeneration.");
+         regenerate_file = std::make_unique<CacheFile>(GetVSFile(title_id, true));
+     }
+@@ -922,7 +984,7 @@
+         return false;
+     }
+ 
+-    if (file_info->source_hash != GetSourceFileCacheVersionHash()) {
++    if (!ShaderCacheSourceMatches(file_info->source_hash, GetSourceFileCacheVersionHash())) {
+         LOG_INFO(Render_Vulkan, "Cache contains old fragment program, cache needs regeneration.");
+         regenerate_file = std::make_unique<CacheFile>(GetFSFile(title_id, true));
+     }
+@@ -1145,7 +1207,7 @@
+     const auto geo_shaders_needed = parent.instance.UseGeometryShaders() &&
+                                     !parent.instance.IsFragmentShaderBarycentricSupported();
+ 
+-    if (geo_shaders_needed && file_info->source_hash != GetSourceFileCacheVersionHash()) {
++    if (geo_shaders_needed && !ShaderCacheSourceMatches(file_info->source_hash, GetSourceFileCacheVersionHash())) {
+         LOG_INFO(Render_Vulkan, "Cache contains old fragment program, cache needs regeneration.");
+         regenerate_file = std::make_unique<CacheFile>(GetGSFile(title_id, true));
+     }

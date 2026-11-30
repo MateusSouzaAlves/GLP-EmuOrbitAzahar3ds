@@ -166,3 +166,17 @@ Verify this checkout with `python -B scripts/verify-source-snapshot.py`. To veri
 ## Vulkan fence lifetime
 
 The `gpl-source-2026-11-27-fence-lifetime` snapshot updates the pinned Azahar recipe. A failed reset retires the completed fence and a failed wait keeps the submission pending until completion or device loss. Once a loss is reported, the core stops Vulkan submissions and releases its fences without advancing the completed tick. The earlier source tags continue to identify their original cores.
+
+## Vulkan shader cache recovery
+
+Tag `gpl-source-2026-11-29-vulkan-cache-recovery` records the Azahar patch and
+build recipe for recovering complete shader records after an interrupted
+append. The Vulkan driver cache is staged in the same directory and replaces
+the previous file after a successful write and close. The patch preserves the
+cache format and recognizes the preceding shader source hash for this exact
+transport-only change.
+
+Start from a clean checkout of the pinned recursive Azahar sources. Use the
+reference command above with `-VulkanCacheRecoveryCandidate` to build this
+variant. The recipe verifies the exact patch and the SHA-256 of the stripped
+native core. Previous tags continue to identify their original core builds.

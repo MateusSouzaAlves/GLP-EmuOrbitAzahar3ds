@@ -17,7 +17,8 @@ param(
     [switch] $PreviousDlpBaseline,
     [switch] $PreviousWorkerStopBaseline,
     [switch] $PreviousFenceWaitBaseline,
-    [switch] $PreviousFenceLifetimeBaseline
+    [switch] $PreviousFenceLifetimeBaseline,
+    [switch] $VulkanCacheRecoveryCandidate
 )
 
 $ErrorActionPreference = 'Stop'
@@ -200,6 +201,26 @@ if (-not $UpdateCompatibilityCandidate -and -not $PreviousDisplayBaseline -and -
     }
     $patches += $lifetimePatch
     $activeArtifact = $lifetimeArtifact
+}
+if ($VulkanCacheRecoveryCandidate) {
+    $cacheArtifact = $manifest.vulkanShaderCacheRecoveryCandidate
+    if ($null -eq $cacheArtifact -or $cacheArtifact.status -ne 'LOCAL_VALIDATION_CANDIDATE' -or
+        $cacheArtifact.baseReference -ne 'vulkanFenceLifetimeCore' -or
+        $activeArtifact.strippedSha256 -ne $manifest.vulkanFenceLifetimeCore.strippedSha256 -or
+        @($cacheArtifact.patches).Count -ne 1 -or $cacheArtifact.patches[0] -ne
+            'nintendo3dscore/patches/azahar-2126.0-vulkan-cache-recovery.patch') {
+        throw 'A recuperação de cache exige a referência Vulkan atual e seu patch fixado.'
+    }
+    $cachePatch = Join-Path $projectRoot $cacheArtifact.patches[0]
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $cachePatch).Hash.ToLowerInvariant() -ne
+        $cacheArtifact.patchSha256) {
+        throw 'O patch de recuperação de cache diverge do SHA-256 fixado.'
+    }
+    $patches += $cachePatch
+    $activeArtifact = $cacheArtifact
+    if (-not $PSBoundParameters.ContainsKey('OutputDirectory')) {
+        $OutputDirectory = Join-Path $env:TEMP 'emuorbit-n3ds-vulkan-cache-recovery-candidate'
+    }
 }
 $hardeningScript = (Resolve-Path -LiteralPath (Join-Path $projectRoot `
     'nintendo3dscore\src\main\cpp\azahar_hardening.cmake')).Path.Replace('\', '/')
